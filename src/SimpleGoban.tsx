@@ -3,6 +3,8 @@ import type { SignMap } from '@sabaki/go-board'
 
 export type ColorScheme = 'kifu' | 'board'
 
+const lineWidth = 10
+
 const COLOR_SCHEMES: Record<ColorScheme, {
   board: string
   line: string
@@ -60,7 +62,7 @@ interface SimpleGobanProps {
   showCoordinates?: boolean
 }
 
-export default function SimpleGoban({ signMap, cellSize = 30, moveNumbers, symbols, colorScheme = 'kifu', rotate180 = false, showCoordinates = false }: SimpleGobanProps) {
+export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symbols, colorScheme = 'kifu', rotate180 = false, showCoordinates = false }: SimpleGobanProps) {
   const colors = COLOR_SCHEMES[colorScheme]
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rows = signMap.length
@@ -87,7 +89,7 @@ export default function SimpleGoban({ signMap, cellSize = 30, moveNumbers, symbo
 
     // Grid lines
     ctx.strokeStyle = colors.line
-    ctx.lineWidth = 1
+    ctx.lineWidth = lineWidth
     ctx.beginPath()
     for (let x = 0; x < cols; x++) {
       const px = Math.floor(paddingX + x * cellSize) + 0.5
@@ -106,7 +108,7 @@ export default function SimpleGoban({ signMap, cellSize = 30, moveNumbers, symbo
     ctx.fillStyle = colors.line
     for (const [x, y] of starPoints) {
       ctx.beginPath()
-      ctx.arc(Math.floor(paddingX + toScreenX(x) * cellSize) + 0.5, Math.floor(paddingY + toScreenY(y) * cellSize) + 0.5, cellSize * 0.12, 0, Math.PI * 2)
+      ctx.arc(Math.floor(paddingX + toScreenX(x) * cellSize) + 0.5, Math.floor(paddingY + toScreenY(y) * cellSize) + 0.5, cellSize * 0.13, 0, Math.PI * 2)
       ctx.fill()
     }
 
@@ -123,7 +125,7 @@ export default function SimpleGoban({ signMap, cellSize = 30, moveNumbers, symbo
         ctx.fillStyle = sign === 1 ? colors.blackFill : colors.whiteFill
         ctx.fill()
         ctx.strokeStyle = sign === 1 ? colors.blackStroke : colors.whiteStroke
-        ctx.lineWidth = 1
+        ctx.lineWidth = lineWidth
         ctx.stroke()
       }
     }

@@ -231,7 +231,7 @@ function App() {
         grid[y][x] = label
       }
     }
-    return { displaySignMap, moveNumbers: grid, footerMoves }
+    return { displaySignMap, moveNumbers: {}, footerMoves }
   }, [setupStones, moves, displayMoveIndex, pageEnd])
 
   useEffect(() => {
@@ -302,8 +302,6 @@ function App() {
     return grid
   }, [hoveredRepeatVertex])
 
-  const cellSize = 50
-
   if (!sgfText) return (
     <div>
       <input type="file" accept=".sgf" onChange={(e) => { const f = e.target.files?.[0]; if (f) loadFile(f) }} />
@@ -339,7 +337,6 @@ function App() {
       </div>
       <SimpleGoban
         signMap={displaySignMap}
-        cellSize={cellSize}
         moveNumbers={moveNumbers}
         symbols={symbols}
         colorScheme={colorScheme}
