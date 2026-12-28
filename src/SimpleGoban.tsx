@@ -3,7 +3,8 @@ import type { SignMap } from '@sabaki/go-board'
 
 export type ColorScheme = 'kifu' | 'board'
 
-const lineWidth = 10
+const lineWidth = 7
+const outerLineWidth = 1.5 * lineWidth
 
 const COLOR_SCHEMES: Record<ColorScheme, {
   board: string
@@ -87,21 +88,29 @@ export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symb
     ctx.fillStyle = colors.board
     ctx.fillRect(0, 0, width, height)
 
-    // Grid lines
+    // Inner grid lines
     ctx.strokeStyle = colors.line
     ctx.lineWidth = lineWidth
     ctx.beginPath()
-    for (let x = 0; x < cols; x++) {
+    for (let x = 1; x < cols - 1; x++) {
       const px = Math.floor(paddingX + x * cellSize) + 0.5
       ctx.moveTo(px, Math.floor(paddingY) + 0.5)
       ctx.lineTo(px, Math.floor(paddingY + (rows - 1) * cellSize) + 0.5)
     }
-    for (let y = 0; y < rows; y++) {
+    for (let y = 1; y < rows - 1; y++) {
       const py = Math.floor(paddingY + y * cellSize) + 0.5
       ctx.moveTo(Math.floor(paddingX) + 0.5, py)
       ctx.lineTo(Math.floor(paddingX + (cols - 1) * cellSize) + 0.5, py)
     }
     ctx.stroke()
+
+    // Outermost grid lines (drawn as a rect so the corners are square)
+    const left = Math.floor(paddingX) + 0.5
+    const top = Math.floor(paddingY) + 0.5
+    const right = Math.floor(paddingX + (cols - 1) * cellSize) + 0.5
+    const bottom = Math.floor(paddingY + (rows - 1) * cellSize) + 0.5
+    ctx.lineWidth = outerLineWidth
+    ctx.strokeRect(left, top, right - left, bottom - top)
 
     // Star points
     const starPoints = getStarPoints(Math.min(rows, cols))
