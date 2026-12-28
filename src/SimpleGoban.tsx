@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { SignMap } from '@sabaki/go-board'
 
 export type ColorScheme = 'kifu' | 'board'
@@ -53,6 +53,28 @@ function getStarPoints(size: number): [number, number][] {
   return []
 }
 
+// This is an inline style because the global `* { font-size }` rule would
+// override an SVG fontSize attribute.
+function textStyle(fontSize: number): CSSProperties {
+  return {
+    fontFamily: 'sans-serif',
+    fontSize,
+    textAnchor: 'middle',
+    dominantBaseline: 'central',
+    userSelect: 'none',
+  }
+}
+
+// Upward-pointing equilateral triangle with circumradius r
+function trianglePoints(cx: number, cy: number, r: number): string {
+  return [0, 1, 2]
+    .map((i) => {
+      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 3
+      return `${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}`
+    })
+    .join(' ')
+}
+
 interface SimpleGobanProps {
   signMap: SignMap
   cellSize?: number
@@ -65,150 +87,120 @@ interface SimpleGobanProps {
 
 export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symbols, colorScheme = 'kifu', rotate180 = false, showCoordinates = false }: SimpleGobanProps) {
   const colors = COLOR_SCHEMES[colorScheme]
-  const canvasRef = useRef<HTMLCanvasElement>(null)
   const rows = signMap.length
   const cols = signMap[0].length
   const padding = cellSize * 0.6
   const coordPadding = showCoordinates ? cellSize * 0.7 : 0
-  const canvasPadding = showCoordinates ? cellSize * 0.2 : 0
-  const paddingX = padding + coordPadding + canvasPadding
-  const paddingY = padding + coordPadding + canvasPadding
-  const width = (cols - 1) * cellSize + padding * 2 + coordPadding * 2 + canvasPadding * 2
-  const height = (rows - 1) * cellSize + padding * 2 + coordPadding * 2 + canvasPadding * 2
-  const toScreenX = (x: number) => (rotate180 ? cols - 1 - x : x)
-  const toScreenY = (y: number) => (rotate180 ? rows - 1 - y : y)
+  const outerPadding = showCoordinates ? cellSize * 0.2 : 0
+  const paddingX = padding + coordPadding + outerPadding
+  const paddingY = padding + coordPadding + outerPadding
+  const width = (cols - 1) * cellSize + padding * 2 + coordPadding * 2 + outerPadding * 2
+  const height = (rows - 1) * cellSize + padding * 2 + coordPadding * 2 + outerPadding * 2
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+  // Pixel positions of grid lines, in screen order (i.e. ignoring rotation)
+  const gridX = (col: number) => Math.floor(paddingX + col * cellSize) + 0.5
+  const gridY = (row: number) => Math.floor(paddingY + row * cellSize) + 0.5
+  const left = gridX(0)
+  const top = gridY(0)
+  const right = gridX(cols - 1)
+  const bottom = gridY(rows - 1)
 
-    // Board background
-    ctx.fillStyle = colors.board
-    ctx.fillRect(0, 0, width, height)
+  // Pixel positions of board coordinates, accounting for rotation
+  const toPixelX = (x: number) => gridX(rotate180 ? cols - 1 - x : x)
+  const toPixelY = (y: number) => gridY(rotate180 ? rows - 1 - y : y)
 
-    // Inner grid lines
-    ctx.strokeStyle = colors.line
-    ctx.lineWidth = lineWidth
-    ctx.beginPath()
-    for (let x = 1; x < cols - 1; x++) {
-      const px = Math.floor(paddingX + x * cellSize) + 0.5
-      ctx.moveTo(px, Math.floor(paddingY) + 0.5)
-      ctx.lineTo(px, Math.floor(paddingY + (rows - 1) * cellSize) + 0.5)
+  const innerLines: ReactNode[] = []
+  for (let x = 1; x < cols - 1; x++) {
+    innerLines.push(<line key={`x${x}`} x1={gridX(x)} y1={top} x2={gridX(x)} y2={bottom} />)
+  }
+  for (let y = 1; y < rows - 1; y++) {
+    innerLines.push(<line key={`y${y}`} x1={left} y1={gridY(y)} x2={right} y2={gridY(y)} />)
+  }
+
+  const stones: ReactNode[] = []
+  const markers: ReactNode[] = []
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const key = `${x},${y}`
+      const cx = toPixelX(x)
+      const cy = toPixelY(y)
+      const sign = signMap[y][x]
+
+      if (sign !== 0) {
+        stones.push(
+          <circle
+            key={key}
+            cx={cx}
+            cy={cy}
+            r={cellSize * 0.45}
+            fill={sign === 1 ? colors.blackFill : colors.whiteFill}
+            stroke={sign === 1 ? colors.blackStroke : colors.whiteStroke}
+          />
+        )
+      }
+
+      const symbol = symbols?.[y]?.[x]
+      const label = moveNumbers?.[y]?.[x]
+      const color = sign === 1 ? '#fff' : '#111'
+      if (symbol === 't') {
+        markers.push(
+          <polygon key={key} points={trianglePoints(cx, cy, cellSize * 0.28)} fill="none" stroke={color} strokeWidth={1.5} />
+        )
+      } else if (symbol === 's') {
+        const s = cellSize * 0.22
+        markers.push(
+          <rect key={key} x={cx - s} y={cy - s} width={s * 2} height={s * 2} fill="none" stroke={color} strokeWidth={1.5} />
+        )
+      } else if (label != null) {
+        markers.push(
+          <text key={key} x={cx} y={cy} fill={color} style={textStyle(24)}>{label}</text>
+        )
+      }
     }
-    for (let y = 1; y < rows - 1; y++) {
-      const py = Math.floor(paddingY + y * cellSize) + 0.5
-      ctx.moveTo(Math.floor(paddingX) + 0.5, py)
-      ctx.lineTo(Math.floor(paddingX + (cols - 1) * cellSize) + 0.5, py)
+  }
+
+  const coordinates: ReactNode[] = []
+  if (showCoordinates) {
+    const style = textStyle(cellSize * 0.35)
+    const inset = outerPadding + coordPadding / 2
+    for (let x = 0; x < cols; x++) {
+      const cx = toPixelX(x)
+      coordinates.push(
+        <text key={`top${x}`} x={cx} y={inset} style={style}>{xToLetter(x)}</text>,
+        <text key={`bottom${x}`} x={cx} y={height - inset} style={style}>{xToLetter(x)}</text>
+      )
     }
-    ctx.stroke()
-
-    // Outermost grid lines (drawn as a rect so the corners are square)
-    const left = Math.floor(paddingX) + 0.5
-    const top = Math.floor(paddingY) + 0.5
-    const right = Math.floor(paddingX + (cols - 1) * cellSize) + 0.5
-    const bottom = Math.floor(paddingY + (rows - 1) * cellSize) + 0.5
-    ctx.lineWidth = outerLineWidth
-    ctx.strokeRect(left, top, right - left, bottom - top)
-
-    // Star points
-    const starPoints = getStarPoints(Math.min(rows, cols))
-    ctx.fillStyle = colors.line
-    for (const [x, y] of starPoints) {
-      ctx.beginPath()
-      ctx.arc(Math.floor(paddingX + toScreenX(x) * cellSize) + 0.5, Math.floor(paddingY + toScreenY(y) * cellSize) + 0.5, cellSize * 0.13, 0, Math.PI * 2)
-      ctx.fill()
-    }
-
-    // Stones
-    const r = cellSize * 0.45
     for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const sign = signMap[y][x]
-        if (sign === 0) continue
-        const cx = Math.floor(paddingX + toScreenX(x) * cellSize) + 0.5
-        const cy = Math.floor(paddingY + toScreenY(y) * cellSize) + 0.5
-        ctx.beginPath()
-        ctx.arc(cx, cy, r, 0, Math.PI * 2)
-        ctx.fillStyle = sign === 1 ? colors.blackFill : colors.whiteFill
-        ctx.fill()
-        ctx.strokeStyle = sign === 1 ? colors.blackStroke : colors.whiteStroke
-        ctx.lineWidth = lineWidth
-        ctx.stroke()
-      }
+      const cy = toPixelY(y)
+      coordinates.push(
+        <text key={`left${y}`} x={inset} y={cy} style={style}>{rows - y}</text>,
+        <text key={`right${y}`} x={width - inset} y={cy} style={style}>{rows - y}</text>
+      )
     }
-
-    // Move numbers and symbols
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const symbol = symbols?.[y]?.[x]
-        const label = moveNumbers?.[y]?.[x]
-        const cx = Math.floor(paddingX + toScreenX(x) * cellSize) + 0.5
-        const cy = Math.floor(paddingY + toScreenY(y) * cellSize) + 0.5
-        const sign = signMap[y][x]
-        const color = sign === 1 ? '#fff' : '#111'
-
-        if (symbol === 't') {
-          const r = cellSize * 0.28
-          const angle = -Math.PI / 2
-          ctx.beginPath()
-          ctx.moveTo(cx + r * Math.cos(angle), cy + r * Math.sin(angle))
-          ctx.lineTo(cx + r * Math.cos(angle + (2 * Math.PI) / 3), cy + r * Math.sin(angle + (2 * Math.PI) / 3))
-          ctx.lineTo(cx + r * Math.cos(angle + (4 * Math.PI) / 3), cy + r * Math.sin(angle + (4 * Math.PI) / 3))
-          ctx.closePath()
-          ctx.strokeStyle = color
-          ctx.lineWidth = 1.5
-          ctx.stroke()
-        } else if (symbol === 's') {
-          const s = cellSize * 0.22
-          ctx.strokeStyle = color
-          ctx.lineWidth = 1.5
-          ctx.strokeRect(cx - s, cy - s, s * 2, s * 2)
-        } else if (label != null) {
-          ctx.font = '24px sans-serif'
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.fillStyle = color
-          ctx.fillText(String(label), cx, cy)
-        }
-      }
-    }
-
-    // Coordinates
-    if (showCoordinates) {
-      ctx.fillStyle = colors.line
-      ctx.font = `${cellSize * 0.35}px sans-serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-
-      const topLetterY = canvasPadding + coordPadding / 2
-      const bottomLetterY = height - canvasPadding - coordPadding / 2
-      for (let x = 0; x < cols; x++) {
-        const cx = Math.floor(paddingX + toScreenX(x) * cellSize) + 0.5
-        ctx.fillText(xToLetter(x), cx, topLetterY)
-        ctx.fillText(xToLetter(x), cx, bottomLetterY)
-      }
-
-      const leftNumberX = canvasPadding + coordPadding / 2
-      const rightNumberX = width - canvasPadding - coordPadding / 2
-      for (let y = 0; y < rows; y++) {
-        const cy = Math.floor(paddingY + toScreenY(y) * cellSize) + 0.5
-        ctx.fillText(String(rows - y), leftNumberX, cy)
-        ctx.fillText(String(rows - y), rightNumberX, cy)
-      }
-    }
-  }, [signMap, cellSize, moveNumbers, symbols, rows, cols, padding, paddingX, paddingY, coordPadding, canvasPadding, width, height, colors, rotate180, showCoordinates])
-
-  useEffect(() => {
-    draw()
-  }, [draw])
+  }
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={width}
-      height={height}
-    />
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      <rect width={width} height={height} fill={colors.board} />
+      <g stroke={colors.line} strokeWidth={lineWidth}>{innerLines}</g>
+      {/* Outermost grid lines (drawn as a rect so the corners are square) */}
+      <rect
+        x={left}
+        y={top}
+        width={right - left}
+        height={bottom - top}
+        fill="none"
+        stroke={colors.line}
+        strokeWidth={outerLineWidth}
+      />
+      <g fill={colors.line}>
+        {getStarPoints(Math.min(rows, cols)).map(([x, y]) => (
+          <circle key={`${x},${y}`} cx={toPixelX(x)} cy={toPixelY(y)} r={cellSize * 0.13} />
+        ))}
+      </g>
+      <g strokeWidth={lineWidth}>{stones}</g>
+      <g>{markers}</g>
+      <g fill={colors.line}>{coordinates}</g>
+    </svg>
   )
 }
