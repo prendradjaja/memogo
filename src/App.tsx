@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import SimpleGoban from './SimpleGoban'
-import type { ColorScheme } from './SimpleGoban'
+import type { ColorScheme, Rotation } from './SimpleGoban'
 import Board from '@sabaki/go-board'
 import * as sgf from '@sabaki/sgf'
 
@@ -85,7 +85,18 @@ function getInitialSgfText(): string | null {
   return null
 }
 
+function downloadFile(content: string, mimeType: string, filename: string) {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 function App() {
+  const svgRef = useRef<SVGSVGElement>(null)
   const [sgfText, setSgfText] = useState<string | null>(getInitialSgfText)
   const [moveIndex, setMoveIndex] = useState(0)
   const [moveStep, setMoveStep] = useState(() => Number(localStorage.getItem('moveStep')) || DEFAULT_MOVE_STEP)
@@ -93,7 +104,7 @@ function App() {
   const [colorScheme, setColorScheme] = useState<ColorScheme>(
     () => (localStorage.getItem('colorScheme') === 'kifu' ? 'kifu' : 'board')
   )
-  const [rotated, setRotated] = useState(false)
+  const [rotation, setRotation] = useState<Rotation>(0)
   const [showCoordinates, setShowCoordinates] = useState(
     () => localStorage.getItem('showCoordinates') === 'true'
   )
@@ -112,13 +123,12 @@ function App() {
   }
 
   const handleDownloadSgf = () => {
-    const blob = new Blob([sgfText!], { type: 'application/x-go-sgf' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'game.sgf'
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadFile(sgfText!, 'application/x-go-sgf', 'game.sgf')
+  }
+
+  const handleDownloadSvg = () => {
+    const svgText = new XMLSerializer().serializeToString(svgRef.current!)
+    downloadFile(svgText, 'image/svg+xml', 'diagram.svg')
   }
 
   const handleToggleColorScheme = () => {
@@ -129,9 +139,11 @@ function App() {
     })
   }
 
-  const handleToggleRotate = () => {
-    setRotated((current) => !current)
+  const rotateBy = (degrees: Rotation) => {
+    setRotation((current) => ((current + degrees) % 360) as Rotation)
   }
+
+  const handleFlip = () => rotateBy(180)
 
   const handleToggleShowCoordinates = () => {
     setShowCoordinates((current) => {
@@ -251,7 +263,7 @@ function App() {
       }
 
       if (e.key === 'f') {
-        handleToggleRotate()
+        handleFlip()
         return
       }
 
@@ -287,7 +299,7 @@ function App() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [maxMoveIndex, moveStep, goToMoveNumber, changeMovesPerPage, handleCustomRange, handleToggleRotate])
+  }, [maxMoveIndex, moveStep, goToMoveNumber, changeMovesPerPage, handleCustomRange, handleFlip])
 
   const [hoveredRepeatVertex, setHoveredRepeatVertex] = useState<[number, number] | null>(null)
 
@@ -321,26 +333,30 @@ function App() {
         <button onClick={handleClearFile} style={{ marginRight: '10px' }}>-</button>
         {playerBlack} (B) vs {playerWhite} (W)
         <button onClick={handleDownloadSgf} style={{ marginLeft: '50px' }}>SGF</button>
+        <button onClick={handleDownloadSvg} style={{ marginLeft: '10px' }}>SVG</button>
         <button onClick={handleToggleColorScheme} style={{ marginLeft: '50px' }}>
           Colors
         </button>
         <button onClick={handleToggleShowCoordinates} style={{ marginLeft: '10px' }}>
           Coords
         </button>
-        <button onClick={handleToggleRotate} style={{ marginLeft: '10px' }}>
+        <button onClick={handleFlip} style={{ marginLeft: '10px' }}>
           Flip
         </button>
+        <button onClick={() => rotateBy(270)} title="Rotate 90° counterclockwise" style={{ marginLeft: '10px' }}>↺</button>
+        <button onClick={() => rotateBy(90)} title="Rotate 90° clockwise">↻</button>
         <button onClick={handleMovesPerPage} style={{ marginLeft: '50px' }}>{movesPerPageButtonText}</button>
         <button onClick={handleCustomRange} style={{ marginLeft: '10px' }}>C</button>
         <button onClick={() => { setCustomPageEnd(null); setMoveIndex((i) => Math.max(0, i - moveStep)); }} style={{ marginLeft: '10px' }}>{'<'}</button>
         <button onClick={() => { setCustomPageEnd(null); setMoveIndex((i) => Math.min(maxMoveIndex, i + moveStep)); }}>{'>'}</button>
       </div>
       <SimpleGoban
+        ref={svgRef}
         signMap={displaySignMap}
         moveNumbers={moveNumbers}
         symbols={symbols}
         colorScheme={colorScheme}
-        rotate180={rotated}
+        rotation={rotation}
         showCoordinates={showCoordinates}
       />
       <div style={{ marginTop: 10 }}>

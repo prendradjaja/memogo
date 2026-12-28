@@ -1,7 +1,10 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { SignMap } from '@sabaki/go-board'
 
 export type ColorScheme = 'kifu' | 'board'
+
+// Degrees clockwise
+export type Rotation = 0 | 90 | 180 | 270
 
 const lineWidth = 7
 const outerLineWidth = 1.5 * lineWidth
@@ -76,44 +79,54 @@ function trianglePoints(cx: number, cy: number, r: number): string {
 }
 
 interface SimpleGobanProps {
+  ref?: Ref<SVGSVGElement>
   signMap: SignMap
   cellSize?: number
   moveNumbers?: (number | null)[][]
   symbols?: ('t' | 's' | null)[][]
   colorScheme?: ColorScheme
-  rotate180?: boolean
+  rotation?: Rotation
   showCoordinates?: boolean
 }
 
-export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symbols, colorScheme = 'kifu', rotate180 = false, showCoordinates = false }: SimpleGobanProps) {
+export default function SimpleGoban({ ref, signMap, cellSize = 150, moveNumbers, symbols, colorScheme = 'kifu', rotation = 0, showCoordinates = false }: SimpleGobanProps) {
   const colors = COLOR_SCHEMES[colorScheme]
   const rows = signMap.length
   const cols = signMap[0].length
+  const sideways = rotation === 90 || rotation === 270
+  const screenCols = sideways ? rows : cols
+  const screenRows = sideways ? cols : rows
   const padding = cellSize * 0.6
   const coordPadding = showCoordinates ? cellSize * 0.7 : 0
   const outerPadding = showCoordinates ? cellSize * 0.2 : 0
   const paddingX = padding + coordPadding + outerPadding
   const paddingY = padding + coordPadding + outerPadding
-  const width = (cols - 1) * cellSize + padding * 2 + coordPadding * 2 + outerPadding * 2
-  const height = (rows - 1) * cellSize + padding * 2 + coordPadding * 2 + outerPadding * 2
+  const width = (screenCols - 1) * cellSize + padding * 2 + coordPadding * 2 + outerPadding * 2
+  const height = (screenRows - 1) * cellSize + padding * 2 + coordPadding * 2 + outerPadding * 2
 
   // Pixel positions of grid lines, in screen order (i.e. ignoring rotation)
   const gridX = (col: number) => Math.floor(paddingX + col * cellSize) + 0.5
   const gridY = (row: number) => Math.floor(paddingY + row * cellSize) + 0.5
   const left = gridX(0)
   const top = gridY(0)
-  const right = gridX(cols - 1)
-  const bottom = gridY(rows - 1)
+  const right = gridX(screenCols - 1)
+  const bottom = gridY(screenRows - 1)
 
-  // Pixel positions of board coordinates, accounting for rotation
-  const toPixelX = (x: number) => gridX(rotate180 ? cols - 1 - x : x)
-  const toPixelY = (y: number) => gridY(rotate180 ? rows - 1 - y : y)
+  // Pixel position of a board vertex, accounting for rotation
+  const toPixel = (x: number, y: number): [number, number] => {
+    switch (rotation) {
+      case 0: return [gridX(x), gridY(y)]
+      case 90: return [gridX(rows - 1 - y), gridY(x)]
+      case 180: return [gridX(cols - 1 - x), gridY(rows - 1 - y)]
+      case 270: return [gridX(y), gridY(cols - 1 - x)]
+    }
+  }
 
   const innerLines: ReactNode[] = []
-  for (let x = 1; x < cols - 1; x++) {
+  for (let x = 1; x < screenCols - 1; x++) {
     innerLines.push(<line key={`x${x}`} x1={gridX(x)} y1={top} x2={gridX(x)} y2={bottom} />)
   }
-  for (let y = 1; y < rows - 1; y++) {
+  for (let y = 1; y < screenRows - 1; y++) {
     innerLines.push(<line key={`y${y}`} x1={left} y1={gridY(y)} x2={right} y2={gridY(y)} />)
   }
 
@@ -122,8 +135,7 @@ export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symb
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const key = `${x},${y}`
-      const cx = toPixelX(x)
-      const cy = toPixelY(y)
+      const [cx, cy] = toPixel(x, y)
       const sign = signMap[y][x]
 
       if (sign !== 0) {
@@ -163,24 +175,24 @@ export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symb
   if (showCoordinates) {
     const style = textStyle(cellSize * 0.35)
     const inset = outerPadding + coordPadding / 2
+    const addLabel = (key: string, label: string | number, [px, py]: [number, number], alongTopAndBottom: boolean) => {
+      const positions = alongTopAndBottom
+        ? [[px, inset], [px, height - inset]]
+        : [[inset, py], [width - inset, py]]
+      positions.forEach(([x, y], i) => {
+        coordinates.push(<text key={`${key}-${i}`} x={x} y={y} style={style}>{label}</text>)
+      })
+    }
     for (let x = 0; x < cols; x++) {
-      const cx = toPixelX(x)
-      coordinates.push(
-        <text key={`top${x}`} x={cx} y={inset} style={style}>{xToLetter(x)}</text>,
-        <text key={`bottom${x}`} x={cx} y={height - inset} style={style}>{xToLetter(x)}</text>
-      )
+      addLabel(`x${x}`, xToLetter(x), toPixel(x, 0), !sideways)
     }
     for (let y = 0; y < rows; y++) {
-      const cy = toPixelY(y)
-      coordinates.push(
-        <text key={`left${y}`} x={inset} y={cy} style={style}>{rows - y}</text>,
-        <text key={`right${y}`} x={width - inset} y={cy} style={style}>{rows - y}</text>
-      )
+      addLabel(`y${y}`, rows - y, toPixel(0, y), sideways)
     }
   }
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+    <svg ref={ref} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
       <rect width={width} height={height} fill={colors.board} />
       <g stroke={colors.line} strokeWidth={lineWidth}>{innerLines}</g>
       {/* Outermost grid lines (drawn as a rect so the corners are square) */}
@@ -194,9 +206,10 @@ export default function SimpleGoban({ signMap, cellSize = 150, moveNumbers, symb
         strokeWidth={outerLineWidth}
       />
       <g fill={colors.line}>
-        {getStarPoints(Math.min(rows, cols)).map(([x, y]) => (
-          <circle key={`${x},${y}`} cx={toPixelX(x)} cy={toPixelY(y)} r={cellSize * 0.13} />
-        ))}
+        {getStarPoints(Math.min(rows, cols)).map(([x, y]) => {
+          const [cx, cy] = toPixel(x, y)
+          return <circle key={`${x},${y}`} cx={cx} cy={cy} r={cellSize * 0.13} />
+        })}
       </g>
       <g strokeWidth={lineWidth}>{stones}</g>
       <g>{markers}</g>
